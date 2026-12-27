@@ -9,7 +9,86 @@ Java 21, Spring Boot 4, MySQL 8, Redis. One deployable with layered modules.
 
 Hosted on Railway (app from the `Dockerfile`, plus MySQL and Redis). The test hooks are enabled there.
 
-## Getting started
+## Application flow
+
+### Big picture
+
+```mermaid
+flowchart LR
+    U[Customer, Restaurant, Rider, Admin] -->|REST + JWT| API[Spring Boot app]
+    P[Payment provider] -->|signed webhook| API
+    API --> DB[(MySQL: users, orders, offers, payments)]
+    API --> R[(Redis: rider locations, dispatch queue, rate limits)]
+    R --> W[Dispatch worker]
+    W -->|creates offers| DB
+    API -->|SSE live updates| U
+    API -->|order facts only| AI[LLM for support]
+```
+
+### Life of an order
+
+```mermaid
+sequenceDiagram
+    actor C as Customer
+    participant A as App
+    participant P as Payment provider
+    actor S as Restaurant
+    participant W as Dispatch worker
+    actor D as Rider
+
+    D->>A: Location ping every 5 seconds
+    C->>A: POST /api/orders with Idempotency-Key
+    A-->>C: Order PLACED
+    C->>A: GET /api/orders/{id}/track
+    P->>A: POST /api/payments/webhook (signed)
+    A-->>A: Verify signature, mark order paid
+    S->>A: Status ACCEPTED
+    S->>A: Status READY
+    A->>W: Put order on the Redis queue
+    W->>A: Offer to the nearest free rider (30 seconds)
+    D->>A: GET /api/riders/{id}/offers
+    D->>A: Accept the offer
+    A-->>C: Live event: rider assigned, location, ETA
+    D->>A: Status PICKED_UP
+    A-->>C: Live location and ETA every 2 seconds
+    D->>A: Status DELIVERED
+    A-->>C: Final event, stream closes
+```
+
+### Order states
+
+```mermaid
+stateDiagram-v2
+    [*] --> PLACED
+    PLACED --> ACCEPTED: restaurant (only if paid)
+    ACCEPTED --> READY: restaurant
+    READY --> PICKED_UP: assigned rider
+    PICKED_UP --> DELIVERED: assigned rider
+    PLACED --> CANCELLED: customer, restaurant or admin
+    ACCEPTED --> CANCELLED: restaurant or admin
+    READY --> CANCELLED: admin
+    DELIVERED --> [*]
+    CANCELLED --> [*]
+```
+
+### How dispatch works
+
+1. An order becomes `READY` and its id goes on a Redis queue. The HTTP request ends here.
+2. The worker picks it up and finds the nearest online rider within 5 km who has room.
+3. It creates an offer that is valid for 30 seconds.
+4. If the rider accepts, the order is assigned to that rider.
+5. If not, the offer expires and the next rider is asked.
+6. If no rider is free, the order stays queued and is retried every few seconds.
+
+### Inside the code
+
+```
+Request -> JWT security -> controller -> service (interface) -> service/impl -> repository -> MySQL
+                                                       |
+                                                       +-> Redis
+```
+
+## Getting started (first time)
 
 ### 1. Get the code
 
@@ -71,7 +150,13 @@ java scripts/Simulator.java http://localhost:8080 10 10 30
    {"riders":1,"restaurants":1,"customers":1,"near":{"lat":28.61,"lng":77.2},"rider_capacity":2}
    ```
 
-2. Paste the **customer** token in **Authorize**, then `POST /api/orders` with any `Idempotency-Key` (body below).
+2. Paste the **customer** token in **Authorize**, then `POST /api/orders` with any `Idempotency-Key`,
+   using the restaurant id from step 1:
+
+   ```json
+   {"restaurant_id": 3, "items": [{"name": "Dosa", "quantity": 2, "price": 90}]}
+   ```
+
 3. Pay it (Windows PowerShell): `powershell -ExecutionPolicy Bypass -File .\scripts\pay.ps1 -OrderId <id> -Amount <total>`
 4. **Restaurant** token: set status `ACCEPTED`, then `READY`.
 5. **Rider** token: send a location near the restaurant, list offers, accept one within 30 seconds.
@@ -84,16 +169,6 @@ To watch it live, run this in another terminal before step 3:
 curl -N http://localhost:8080/api/orders/<id>/track -H "Authorization: Bearer <customer token>"
 ```
 
-(In Windows PowerShell use `curl.exe`.)
-
-### Common problems
-
-| Problem | Fix |
-|---|---|
-| `Connection refused` at startup | MySQL or Redis is not running, or `DB_URL` / `REDIS_HOST` is wrong |
-| `Access denied for user` | wrong `DB_PASSWORD` |
-| `Port 8080 was already in use` | stop the other app, or set `PORT=8081` (Docker: `APP_PORT=8081`) |
-| No offers appear | the rider has not sent a location in the last 60 seconds, or is more than 5 km away |
 
 ## Settings (environment variables or `.env`)
 

@@ -9,22 +9,91 @@ Java 21, Spring Boot 4, MySQL 8, Redis. One deployable with layered modules.
 
 Hosted on Railway (app from the `Dockerfile`, plus MySQL and Redis). The test hooks are enabled there.
 
-## Run
+## Getting started (first time)
 
-Everything in Docker (needs a `.env`, copy `.env.example` and fill it in):
+### 1. Get the code
+
+```
+git clone https://github.com/IamPawan777/tomato-backend.git
+cd tomato-backend
+```
+
+### 2. Create the settings file
+
+```
+cp .env.example .env
+```
+
+(Windows cmd: `copy .env.example .env`.) Open `.env` and set:
+
+- `DB_PASSWORD`: your MySQL root password (with Docker option A, any password you like)
+- `JWT_SECRET`: any random text of at least 32 characters
+- `LLM_API_KEY`: optional, a free key from https://console.groq.com. Without it AI support answers from a template.
+- `ADMIN_EMAIL`, `ADMIN_PASSWORD`: optional, needed only for the delay report
+
+### 3A. Run everything with Docker (easiest)
+
+Needs only Docker Desktop, running. It starts MySQL, Redis and the app:
 
 ```
 docker compose --profile full up --build
 ```
 
-Or for development (MySQL running locally with a `tomato` database, Redis from Docker):
+The first run downloads images and libraries, so it takes several minutes. Stop with `Ctrl+C`.
+
+### 3B. Or run for development
+
+Needs Java 21, MySQL 8 and Docker (for Redis).
+
+1. Create the database once: `CREATE DATABASE tomato;`
+2. Start Redis: `docker compose up -d`
+3. Start the app: `./mvnw spring-boot:run` (Windows: `.\mvnw.cmd spring-boot:run`)
+
+Tables are created automatically on startup.
+
+### 4. Check that it works
+
+- http://localhost:8080/actuator/health shows `UP`
+- http://localhost:8080/docs shows all APIs
+
+Run the whole flow (order, payment, dispatch, delivery) with 10 riders and 10 orders. Needs Java 21 and
+`EVAL_ENABLED=true` (already set in `.env.example`). It should end with `PASS`:
 
 ```
-docker compose up -d
-./mvnw spring-boot:run
+java scripts/Simulator.java http://localhost:8080 10 10 30
 ```
 
-API docs (OpenAPI / Swagger UI): `http://localhost:8080/docs`. Health: `/actuator/health`.
+### 5. Try it by hand in `/docs`
+
+1. `POST /api/eval/actors` with the body below. Note the ids and tokens.
+
+   ```json
+   {"riders":1,"restaurants":1,"customers":1,"near":{"lat":28.61,"lng":77.2},"rider_capacity":2}
+   ```
+
+2. Paste the **customer** token in **Authorize**, then `POST /api/orders` with any `Idempotency-Key` (body below).
+3. Pay it (Windows PowerShell): `powershell -ExecutionPolicy Bypass -File .\scripts\pay.ps1 -OrderId <id> -Amount <total>`
+4. **Restaurant** token: set status `ACCEPTED`, then `READY`.
+5. **Rider** token: send a location near the restaurant, list offers, accept one within 30 seconds.
+   A rider with no location ping for 60 seconds is offline.
+6. **Rider** token: set status `PICKED_UP`, then `DELIVERED`.
+
+To watch it live, run this in another terminal before step 3:
+
+```
+curl -N http://localhost:8080/api/orders/<id>/track -H "Authorization: Bearer <customer token>"
+```
+
+(In Windows PowerShell use `curl.exe`.)
+
+### Common problems
+
+| Problem | Fix |
+|---|---|
+| `Connection refused` at startup | MySQL or Redis is not running, or `DB_URL` / `REDIS_HOST` is wrong |
+| `Access denied for user` | wrong `DB_PASSWORD` |
+| `Port 8080 was already in use` | stop the other app, or set `PORT=8081` (Docker: `APP_PORT=8081`) |
+| No offers appear | the rider has not sent a location in the last 60 seconds, or is more than 5 km away |
 
 ## Settings (environment variables or `.env`)
 

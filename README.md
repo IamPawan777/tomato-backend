@@ -125,7 +125,8 @@ Load simulator (needs `EVAL_ENABLED=true`): `java scripts/Simulator.java <url> <
 java scripts/Simulator.java http://localhost:8080 100 200 120
 ```
 
-Local result with 100 riders and 300 orders: 300 delivered, 0 double assignments, 0 over capacity.
+Result with 100 riders and 300 orders, both locally and on the live deployment: 300 delivered,
+0 double assignments, 0 over capacity.
 
 ## Limitations
 

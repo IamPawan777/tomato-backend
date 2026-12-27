@@ -30,7 +30,11 @@ public class Simulator {
     record Actor(long id, String token) {
     }
 
-    static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+    // HTTP/1.1: a hosting proxy limits how many requests one HTTP/2 connection may carry at once
+    static final HttpClient HTTP = HttpClient.newBuilder()
+            .version(HttpClient.Version.HTTP_1_1)
+            .connectTimeout(Duration.ofSeconds(15))
+            .build();
     static final int CAPACITY = 2;
 
     static String base = "http://localhost:8080";

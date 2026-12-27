@@ -2,6 +2,13 @@
 
 Java 21, Spring Boot 4, MySQL 8, Redis. One deployable with layered modules.
 
+## Live deployment
+
+- API docs: https://tomato-backend-production-59219730.up.railway.app/docs
+- Health: https://tomato-backend-production-59219730.up.railway.app/actuator/health
+
+Hosted on Railway (app from the `Dockerfile`, plus MySQL and Redis). The test hooks are enabled there.
+
 ## Run
 
 Everything in Docker (needs a `.env`, copy `.env.example` and fill it in):

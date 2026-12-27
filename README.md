@@ -24,7 +24,7 @@ API docs (OpenAPI / Swagger UI): `http://localhost:8080/docs`. Health: `/actuato
 | Variable | Meaning |
 |---|---|
 | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | MySQL |
-| `REDIS_HOST`, `REDIS_PORT` | Redis (no password support is configured) |
+| `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` | Redis (password optional) |
 | `JWT_SECRET` | at least 32 characters |
 | `PAYMENT_WEBHOOK_SECRET` | HMAC secret of the payment provider |
 | `EVAL_ENABLED` | `true` turns on `POST /api/eval/actors` (test hook) |

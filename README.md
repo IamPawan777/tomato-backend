@@ -9,7 +9,7 @@ Java 21, Spring Boot 4, MySQL 8, Redis. One deployable with layered modules.
 
 Hosted on Railway (app from the `Dockerfile`, plus MySQL and Redis). The test hooks are enabled there.
 
-## Getting started (first time)
+## Getting started
 
 ### 1. Get the code
 
